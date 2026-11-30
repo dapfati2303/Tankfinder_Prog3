@@ -40,6 +40,28 @@
         <label><span>&nbsp;</span>
             <span><input name="open_only" type="checkbox"> nur geöffnete</span>
         </label>
+        
+        <label>Ort oder Postleitzahl
+            <input
+                id="ortSuche"
+                type="search"
+                placeholder="z.B. Kempten oder 87435"
+            >
+        </label>
+
+        <label>Suchradius
+            <input
+                id="radius"
+                type="range"
+                min="1"
+                max="50"
+                step="1"
+                value="10"
+            >
+            <output
+                id="radiusWert">10km</output
+            >
+        </label>
         <button type="submit">Suchen</button>
     </form>
 
@@ -59,6 +81,12 @@
 
     <script>
         const form = document.getElementById("filter");
+        const radiusSlider = document.getElementById("radius");
+        const radiusDisplay = document.getElementById("radiusWert");
+
+        radiusSlider.addEventListener("input", () => {
+            radiusDisplay.textContent = `${radiusSlider.value}km`;
+        });
         const karte = L.map("karte").setView([47.65, 10.55], 9);
 
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -67,12 +95,73 @@
         }).addTo(karte);
 
         const markerEbene =L.layerGroup().addTo(karte);
+        const standortEbene = L.layerGroup().addTo(karte);
 
         fetch("/api/info")
             .then(r => r.json())
             .then(d => document.getElementById("info").textContent = d.status);
 
+        async function ortGeocodieren(ort) {
+            const parameter = new URLSearchParams({
+                q: `${ort}, Deutschland`,
+                format: "jsonv2",
+                limit: "1",
+                countrycodes: "de"
+            });
+
+            const antwort = await fetch(
+                "https://nominatim.openstreetmap.org/search?" + parameter,
+                { headers: { "Accept-Language": "de" } }
+            );
+
+            if (!antwort.ok) {
+                throw new Error("Die Ortssuche ist gerade nicht erreichbar.");
+            }
+
+            const treffer = await antwort.json();
+
+            if (treffer.length === 0) {
+                throw new Error("Ort oder Postleitzahl wurde nicht gefunden.");
+            }
+
+            return {
+                lat: Number(treffer[0].lat),
+                lng: Number(treffer[0].lon)
+            };
+        }
         async function laden() {
+            const ergebnis = document.getElementById("ergebnis");
+            const ort = document.getElementById("ortSuche").value.trim();
+
+            standortEbene.clearLayers();
+
+            if (ort) {
+                try {
+                    const standort = await ortGeocodieren(ort);
+                    const radiusInMetern = Number(radiusSlider.value) * 1000;
+
+                    const suchkreis = L.circle([standort.lat, standort.lng], {
+                        radius: radiusInMetern,
+                        color: "#176b35",
+                        fillColor: "#2ecc71",
+                        fillOpacity: 0.5
+                    }).addTo(standortEbene);
+
+                    karte.fitBounds(suchkreis.getBounds());
+
+                    const popup = document.createElement("span");
+                    popup.textContent = `Suchort: ${ort}`;
+
+                    L.marker([standort.lat, standort.lng])
+                        .bindPopup(popup)
+                        .addTo(standortEbene);
+                } catch (error) {
+                    ergebnis.className = "fehler";
+                    ergebnis.textContent = error.message;
+                    return;
+                }
+}
+
             const params = new URLSearchParams();
             params.set("fuel", form.fuel.value);
             params.set("open_only", form.open_only.checked ? "true" : "false");
@@ -80,7 +169,6 @@
 
             const antwort = await fetch("/api/stations?" + params);
             const daten = await antwort.json();
-            const ergebnis = document.getElementById("ergebnis");
             const liste = document.getElementById("liste");
             liste.innerHTML = "";
             markerEbene.clearLayers();
