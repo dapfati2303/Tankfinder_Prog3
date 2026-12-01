@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-
+import requests
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 PLATZHALTER = "dein-api-key-hier"
 
@@ -24,7 +24,7 @@ class TankerkoenigClient:
 
     BASE_URL = "https://creativecommons.tankerkoenig.de/json"
     ENV_VARIABLE = "TANKERKOENIG_API_KEY"
-
+    MAX_RADIUS_KM = 25
     def __init__(self, api_key):
         if not api_key or not api_key.strip() or api_key.strip() == PLATZHALTER:
             raise TankerkoenigFehler("Ungültiger API-Key: Der Key ist leer oder noch der Platzhalter.")
@@ -43,6 +43,24 @@ class TankerkoenigClient:
                 f"{cls.ENV_VARIABLE}=<dein Key>"
             )
         return cls(api_key)
+    
+    def search(self, lat, lng, radius_km=10):
+        """Fragt Tankstellen im Umkreis ab und gibt die Liste 'stations' unverändert zurück."""
+        radius_km = min(float(radius_km), self.MAX_RADIUS_KM)
+        params = {
+            "lat": lat, "lng": lng, "rad": radius_km,
+            "sort": "dist", "type": "all", "apikey": self.api_key,
+        }
+        try:
+            antwort = requests.get(f"{self.BASE_URL}/list.php", params=params, timeout=10)
+            antwort.raise_for_status()
+            daten = antwort.json()
+        except (requests.RequestException, ValueError) as fehler:
+            raise TankerkoenigFehler(f"Netzwerkfehler bei Tankerkönig: {fehler}") from fehler
+
+        if not daten.get("ok"):
+            raise TankerkoenigFehler(f"Tankerkönig meldet Fehler: {daten.get('message', 'unbekannt')}")
+        return daten["stations"]
 
     def __repr__(self):
         """Zeigt nur die letzten 4 Zeichen des Keys, damit er nicht in Logs landet."""
