@@ -11,7 +11,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from tankfinder.stations import StationList
 
-FIXTURE_PATH = Path(__file__).resolve().parent / "tankerkoenig_kempten.json"
+FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "tankerkoenig_kempten.json"
 
 class FakeClient:
     """Test-Client, der die gespeicherte JSON-Antwort ohne Internet-Request liefert."""
