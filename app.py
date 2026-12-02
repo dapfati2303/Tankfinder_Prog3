@@ -5,16 +5,12 @@ Available at:                  http://localhost:5000
 API specification:             docs/api.md
 """
 
-
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
 from tankfinder.application import APP
-
 from tankfinder.stations import StationList
-
-import math
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -60,7 +56,7 @@ def info():
 
 @app.route("/api/stations")
 def stations():
-    """Return stations filtered by fuel, open_only, and max_price via StationList."""
+    """Return stations filtered by fuel, open_only, max_price and location via StationList."""
     # --- Validate query parameters ---
     fuel = request.args.get("fuel", "e5").strip().lower()
     if fuel not in ALLOWED_FUELS:
@@ -82,22 +78,41 @@ def stations():
         if max_price <= 0:
             return error_response("max_price muss größer als 0 sein")
 
+    # --- Optional location (see docs/api.md) ---
+    latitude = longitude = None
+    radius_km = 10.0
+    lat_value = request.args.get("lat")
+    lng_value = request.args.get("lng")
+    if (lat_value is None) != (lng_value is None):
+        return error_response("lat und lng müssen zusammen angegeben werden")
+    if lat_value is not None:
+        try:
+            latitude = float(lat_value.replace(",", "."))
+            longitude = float(lng_value.replace(",", "."))
+        except ValueError:
+            return error_response("lat und lng müssen Zahlen sein")
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            return error_response("Koordinaten außerhalb des gültigen Bereichs")
+        radius_value = request.args.get("radius", "10")
+        try:
+            radius_km = float(radius_value.replace(",", "."))
+        except ValueError:
+            return error_response(f"Ungültiger Wert für radius: {radius_value} (Zahl erwartet)")
+        if not 1 <= radius_km <= 25:
+            return error_response("radius muss zwischen 1 und 25 liegen")
+
     # --- Filter and sort via StationList ---
     stations_list = StationList.from_csv(str(CSV_PATH))
-    
+
     if open_only:
         stations_list = stations_list.open_only()
-        
+
     if max_price is not None:
         stations_list = stations_list.below_price(fuel, max_price)
 
     if latitude is not None:
-        stations_list = stations_list.within_radius(
-        latitude,
-        longitude,
-        radius_km,
-        )
-        
+        stations_list = stations_list.within_radius(latitude, longitude, radius_km)
+
     stations_list = stations_list.sorted_by_price(fuel)
 
     station_records = stations_list.to_records()
@@ -107,6 +122,7 @@ def stations():
         "count": len(station_records),
         "stations": station_records,
     })
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
