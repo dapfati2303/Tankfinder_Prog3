@@ -15,6 +15,66 @@ class StationList:
         df = pd.read_csv(path)
         return cls(data=df, name=name)
 
+    @classmethod
+    def from_api(
+        cls,
+        client,
+        lat: float,
+        lng: float,
+        radius_km: float,
+        name: str = "default",
+    ) -> "StationList":
+        """Load station data from the Tankerkoenig API client."""
+        raw_stations = client.search(lat=lat, lng=lng, radius_km=radius_km)
+        columns = [
+            "id",
+            "name",
+            "brand",
+            "street",
+            "city",
+            "lat",
+            "lng",
+            "e5",
+            "e10",
+            "diesel",
+            "is_open",
+            "dist",
+        ]
+        if not raw_stations:
+            return cls(data=pd.DataFrame(columns=columns), name=name)
+
+        rows = []
+        for s in raw_stations:
+            street = str(s.get("street") or "").strip()
+            house_nr = str(s.get("houseNumber") or "").strip()
+            if house_nr and not street.endswith(house_nr):
+                street = f"{street} {house_nr}".strip()
+
+            def clean_price(val):
+                if val is None or isinstance(val, bool):
+                    return None
+                return float(val)
+
+            rows.append(
+                {
+                    "id": s.get("id"),
+                    "name": s.get("name"),
+                    "brand": s.get("brand"),
+                    "street": street,
+                    "city": s.get("place"),
+                    "lat": s.get("lat"),
+                    "lng": s.get("lng"),
+                    "e5": clean_price(s.get("e5")),
+                    "e10": clean_price(s.get("e10")),
+                    "diesel": clean_price(s.get("diesel")),
+                    "is_open": bool(s.get("isOpen", False)),
+                    "dist": s.get("dist"),
+                }
+            )
+
+        df = pd.DataFrame(rows, columns=columns)
+        return cls(data=df, name=name)
+
     def get_all(self) -> list[dict]:
         """Return all stations as a list of dictionaries."""
         return self.data.to_dict(orient="records")
