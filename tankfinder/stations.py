@@ -1,4 +1,3 @@
-
 import pandas as pd
 import math
 
@@ -133,7 +132,9 @@ class StationList:
         """Return stations as a list of dictionaries in API format."""
         if self.data.empty:
             return []
-        return self.data.to_dict(orient="records")
+        # Missing values (NaN) are not valid JSON -> convert them to None (null)
+        data = self.data.astype(object).where(self.data.notna(), None)
+        return data.to_dict(orient="records")
 
     def within_radius(
             self,
