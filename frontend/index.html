@@ -19,6 +19,8 @@
         th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #ddd; }
         .error { color: #b00020; }
         .hint { color: #8a5a00; }
+        .error, .hint { font-weight: 600; }
+        #license { color: #666; font-size: .8rem; margin-top: -.5rem; }
         #info { color: #666; font-size: .85rem; white-space: pre-line; }
         #map { height: 500px; margin-bottom: 1rem; }
     </style>
@@ -58,6 +60,11 @@
     <p id="locationHint" class="hint"></p>
 
     <div id="map"></div>
+    <p id="license">
+        Spritpreise: <a href="https://creativecommons.tankerkoenig.de" target="_blank" rel="noopener">Tankerkönig</a>
+        (Daten der MTS-K), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>
+        · Ortssuche: <a href="https://nominatim.openstreetmap.org" target="_blank" rel="noopener">Nominatim</a> / OpenStreetMap
+    </p>
 
     <p id="result"></p>
     <table>
@@ -103,9 +110,24 @@
             .then(response => response.json())
             .then(data => document.getElementById("info").textContent = data.status);
 
+        // Show an error and remove old results, so nothing outdated stays visible
         function showError(message) {
             resultText.className = "error";
             resultText.textContent = message;
+            document.getElementById("list").innerHTML = "";
+            markerLayer.clearLayers();
+        }
+
+        // Turn an error response of /api/stations into a readable message
+        function errorMessage(status, data) {
+            if (status === 429) {
+                const seconds = data && data.retry_after ? data.retry_after : 60;
+                return `Zu viele Anfragen an Tankerkönig. Bitte noch ${seconds} Sekunden warten und dann erneut suchen.`;
+            }
+            if (data && data.error) {
+                return data.error;
+            }
+            return `Unerwarteter Fehler vom Server (Status ${status}).`;
         }
 
         // Find coordinates for a place name or postal code (OpenStreetMap Nominatim)
@@ -217,14 +239,34 @@
                 params.set("radius", radiusSlider.value);
             }
 
-            const response = await fetch("/api/stations?" + params);
-            const data = await response.json();
+            let response;
+            let data = null;
+            try {
+                response = await fetch("/api/stations?" + params);
+                data = await response.json();
+            } catch (error) {
+                if (!response) {
+                    showError("Der Server ist nicht erreichbar. Läuft die App (python app.py)?");
+                } else {
+                    showError(errorMessage(response.status, null));
+                }
+                return;
+            }
+
+            if (!response.ok) {
+                showError(errorMessage(response.status, data));
+                return;
+            }
+
             const list = document.getElementById("list");
             list.innerHTML = "";
             markerLayer.clearLayers();
 
-            if (!response.ok) {
-                showError(data.error);
+            if (data.count === 0) {
+                resultText.className = "hint";
+                resultText.textContent = location
+                    ? "Keine Tankstellen im Umkreis gefunden. Tipp: Suchradius vergrößern oder Filter lockern."
+                    : "Keine Tankstellen gefunden. Tipp: Filter lockern.";
                 return;
             }
             resultText.className = "";
