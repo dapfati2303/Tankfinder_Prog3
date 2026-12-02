@@ -14,6 +14,8 @@ from tankfinder.application import APP
 
 from tankfinder.stations import StationList
 
+import math
+
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 CSV_PATH = BASE_DIR / "data" / "tankstellen.csv"
@@ -88,6 +90,13 @@ def stations():
         
     if max_price is not None:
         stations_list = stations_list.below_price(fuel, max_price)
+
+    if latitude is not None:
+        stations_list = stations_list.within_radius(
+        latitude,
+        longitude,
+        radius_km,
+        )
         
     stations_list = stations_list.sorted_by_price(fuel)
 
