@@ -15,6 +15,8 @@ from tankfinder.application import APP
 
 from tankfinder.stations import StationList
 
+import math
+
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 CSV_PATH = BASE_DIR / "data" / "tankstellen.csv"
@@ -90,6 +92,35 @@ def stations():
         if max_price <= 0:
             return fehler("max_price muss größer als 0 sein")
 
+    lat_text = request.args.get("lat")
+    lng_text = request.args.get("lng")
+    radius_text = request.args.get("radius")
+
+    if (lat_text is None) != (lng_text is None):
+        return fehler("lat und lng müssen gemeinsam angegeben werden")
+
+    latitude = longitude = radius_km = None
+
+    if lat_text is None:
+        if radius_text is not None:
+            return fehler("radius kann nur zusammen mit lat und lng verwendet werden")
+    else:
+        try:
+            latitude = float(lat_text.replace(",", "."))
+            longitude = float(lng_text.replace(",", "."))
+            radius_km = float(radius_text.replace(",", ".")) if radius_text else 10.0
+        except ValueError:
+            return fehler("lat, lng und radius müssen Zahlen sein")
+
+        if not all(math.isfinite(value) for value in (latitude, longitude, radius_km)):
+            return fehler("lat, lng und radius müssen gültige Zahlen sein")
+        if not -90 <= latitude <= 90:
+            return fehler("lat muss zwischen -90 und 90 liegen")
+        if not -180 <= longitude <= 180:
+            return fehler("lng muss zwischen -180 und 180 liegen")
+        if not 1 <= radius_km <= 25:
+            return fehler("radius muss zwischen 1 und 25 km liegen")
+
     # --- Über StationList filtern und sortieren ---
     stations_list = StationList.from_csv(str(CSV_PATH))
     
@@ -98,6 +129,13 @@ def stations():
         
     if max_price is not None:
         stations_list = stations_list.below_price(fuel, max_price)
+
+    if latitude is not None:
+        stations_list = stations_list.within_radius(
+        latitude,
+        longitude,
+        radius_km,
+        )
         
     stations_list = stations_list.sorted_by_price(fuel)
 

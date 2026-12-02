@@ -1,5 +1,6 @@
 
 import pandas as pd
+import math
 
 class StationList:
     """Verwaltet eine Liste von Tankstellen aus einer CSV-Datei."""
@@ -74,6 +75,50 @@ class StationList:
             return []
         return self.data.to_dict(orient="records")
 
+    def within_radius(
+            self,
+            latitude: float,
+            longitude: float,
+            radius_km: float,
+    ) -> "StationList":
+        """Gibt Tankstellen innerhalb des Suchradius zurück; dist wird in km ergänzt."""
+        if "lat" not in self.data.columns or "lng" not in self.data.columns:
+            raise ValueError("Tankstellendaten benötigen lat- und lng-Spalten")
+
+        result = self.data.copy()
+        station_lats = pd.to_numeric(result["lat"], errors="coerce")
+        station_lngs = pd.to_numeric(result["lng"], errors="coerce")
+        distances = []
+
+        center_lat = math.radians(latitude)
+        center_lng = math.radians(longitude)
+
+        for station_lat, station_lng in zip(station_lats, station_lngs):
+            if pd.isna(station_lat) or pd.isna(station_lng):
+                distances.append(float("nan"))
+                continue
+
+            lat_radians = math.radians(station_lat)
+            lng_radians = math.radians(station_lng)
+            delta_lat = lat_radians - center_lat
+            delta_lng = lng_radians - center_lng
+
+            a = (
+                math.sin(delta_lat / 2) ** 2
+                + math.cos(center_lat)
+                * math.cos(lat_radians)
+                * math.sin(delta_lng / 2) ** 2
+            )
+            a = min(1.0, max(0.0, a))
+            distance = 6371 * 2 * math.atan2(
+                math.sqrt(a),
+                math.sqrt(1 - a),
+            )
+            distances.append(distance)
+
+        result["dist"] = distances
+        result = result[result["dist"] <= radius_km].copy()
+        return StationList(data=result, name=f"{self.name} - within {radius_km} km")
 
 if __name__ == "__main__":
     # Test-Instanz für die Akzeptanzkriterien
