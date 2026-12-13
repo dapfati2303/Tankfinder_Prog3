@@ -10,6 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
+from tankfinder.tankerkoenig import RateLimitError, TankerkoenigError
 
 from tankfinder.application import APP
 from tankfinder.stations import StationList

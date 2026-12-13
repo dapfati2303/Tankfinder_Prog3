@@ -1,5 +1,6 @@
-import pandas as pd
 import math
+import pandas as pd
+
 
 class StationList:
     """Manages a list of fuel stations backed by a pandas DataFrame."""
@@ -13,6 +14,27 @@ class StationList:
         """Load station data from a CSV file."""
         df = pd.read_csv(path)
         return cls(data=df, name=name)
+
+    @classmethod
+    def from_records(cls, records: list[dict], name: str = "default") -> "StationList":
+        """Build a StationList from normalized station dictionaries."""
+        columns = [
+            "id",
+            "name",
+            "brand",
+            "street",
+            "city",
+            "lat",
+            "lng",
+            "e5",
+            "e10",
+            "diesel",
+            "is_open",
+            "dist",
+        ]
+        if not records:
+            return cls(data=pd.DataFrame(columns=columns), name=name)
+        return cls(data=pd.DataFrame(records, columns=columns), name=name)
 
     @classmethod
     def from_api(
@@ -82,7 +104,7 @@ class StationList:
         """Filter stations by a specific brand name."""
         if self.data.empty or "brand" not in self.data.columns:
             return StationList(name=f"{self.name} - filtered by {brand}")
-        
+
         filtered_df = self.data[self.data["brand"].str.lower() == brand.lower()].copy()
         return StationList(data=filtered_df, name=f"{self.name} - filtered by {brand}")
 
@@ -137,14 +159,14 @@ class StationList:
         return data.to_dict(orient="records")
 
     def within_radius(
-            self,
-            latitude: float,
-            longitude: float,
-            radius_km: float,
+        self,
+        latitude: float,
+        longitude: float,
+        radius_km: float,
     ) -> "StationList":
-        """Gibt Tankstellen innerhalb des Suchradius zurück; dist wird in km ergänzt."""
+        """Return stations within radius_km and append calculated distance in km."""
         if "lat" not in self.data.columns or "lng" not in self.data.columns:
-            raise ValueError("Tankstellendaten benötigen lat- und lng-Spalten")
+            raise ValueError("Station data requires lat and lng columns")
 
         result = self.data.copy()
         station_lats = pd.to_numeric(result["lat"], errors="coerce")
@@ -181,12 +203,12 @@ class StationList:
         result = result[result["dist"] <= radius_km].copy()
         return StationList(data=result, name=f"{self.name} - within {radius_km} km")
 
+
 if __name__ == "__main__":
-    # Test instance for acceptance criteria
+    # Sample run for local verification
     station_list = StationList.from_csv("data/tankstellen.csv")
-    print(f"Erfolgreich geladen: {len(station_list.get_all())} Tankstellen.")
-    
-    # Tests for implementations
-    print("Durchschnittspreis E10:", station_list.mean_price("e10"))
+    print(f"Loaded stations: {len(station_list.get_all())}")
+
+    print("Average E10 price:", station_list.mean_price("e10"))
     cheapest_super = station_list.cheapest("e10")
-    print("Günstigste E10 Tankstelle:", cheapest_super)
+    print("Cheapest E10 station:", cheapest_super)
