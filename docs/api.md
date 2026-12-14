@@ -2,7 +2,7 @@
 
 ## `GET /api/stations` 
 
-Liefert Tankstellen aus der aktuellen Datenquelle. Die Datenquelle wird in `env` gewählt:
+Liefert Tankstellen aus der aktuellen Datenquelle. Die Datenquelle wird in `.env` gewählt:
 `DATENQUELLE=csv` (Testdaten aus `data/tankstellen.csv`) oder `DATENQUELLE=api` (Tankerkönig).
 
 
@@ -70,7 +70,7 @@ Sortiert nach Preis der gewählten Sorte, günstigste zuerst.
 ```
 
 Keine Treffer: `"count": 0` und `"stations": []` (kein Fehler).
-`dist` = Entferung zum Standort in km (eine Nachkommastelle), `null` wenn kein Standort angegebn ist.
+`dist` = Entfernung zum Standort in km (eine Nachkommastelle), `null` wenn kein Standort angegeben ist.
 
 ### Fehler (Status 400)
 
@@ -93,15 +93,76 @@ Nur bei `DATENQUELLE=api`: Tankerkönig erlaubt höchstens 1 Anfrage pro Minute.
 { "error": "Zu viele Anfragen, bitte kurz warten", "retry_after": 42 }
 ```
 
+### Fehler (Status 503)
+
+Nur bei `DATENQUELLE=api`: kein API-Key in der `.env` oder Tankerkönig nicht erreichbar.
+
+```json
+{ "error": "Tankerkönig ist nicht erreichbar" }
+```
+
+## `GET /api/route`
+
+Liefert die Autoroute von einem Startpunkt zu einer Tankstelle.
+Die Route wird über OSRM (OpenStreetMap-Routing, Profil Auto) berechnet.
+
+### Parameter
+
+| Parameter  | Typ  | Pflicht | Beschreibung                          |
+|------------|------|---------|---------------------------------------|
+| `from_lat` | Zahl | ja      | Breitengrad Start (-90 bis 90)        |
+| `from_lng` | Zahl | ja      | Längengrad Start (-180 bis 180)       |
+| `to_lat`   | Zahl | ja      | Breitengrad Ziel (-90 bis 90)         |
+| `to_lng`   | Zahl | ja      | Längengrad Ziel (-180 bis 180)        |
+
+Bsp.: `/api/route?from_lat=47.7267&from_lng=10.3139&to_lat=47.778&to_lng=10.617`
+
+### Antwort (Status 200)
+
+```json
+{
+    "distance_km": 27.4,
+    "duration_min": 26.8,
+    "geometry": [
+        [47.7267, 10.3139],
+        [47.7391, 10.4012],
+        [47.7612, 10.5280],
+        [47.778, 10.617]
+    ]
+}
+```
+
+- `distance_km` = Länge der Route in km (eine Nachkommastelle)
+- `duration_min` = Fahrzeit in Minuten (eine Nachkommastelle)
+- `geometry` = Punkte der Route als `[lat, lng]`, in Fahrtrichtung. Leaflet kann sie direkt als Linie zeichnen.
+Achtung: OSRM liefert `[lng, lat]`, das Backend dreht die Reihenfolge um.
+
+### Fehler (Status 400)
+
+Fehlender Parameter, keine Zahl oder Koordinaten außerhalb des Bereichs.
+
+```json
+{ "error": "from_lat, from_lng, to_lat und to_lng müssen angegeben werden" }
+```
+
+### Fehler (Status 503)
+
+Routenservice nicht erreichbar oder keine Route gefunden.
+
+```json
+{ "error": "Route konnte nicht berechnet werden" }
+```
+
+
 ## `GET /api/info`
 
 ```json
-{ "status": "Tankfinder 0.2.0: Günstigste Tankstellen im Umkreis finden und Route anzeigen..." }
+{ "status": "Tankfinder 0.3.0: Günstigste Tankstellen im Umkreis finden und Route anzeigen..." }
 ```
 
 ## Testwerte (`data/tankstellen.csv`)
 
-Gelten für `Datenquelle=csv`ohne Standort (`lat`/`lng` weglassen).
+Gelten für `DATENQUELLE=csv`ohne Standort (`lat`/`lng` weglassen).
 
 | Abfrage                          | Erwartung                                      |
 |----------------------------------|------------------------------------------------|
