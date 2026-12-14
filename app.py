@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
-from tankfinder.tankerkoenig import RateLimitError, TankerkoenigError
+from tankfinder.tankerkoenig import RateLimitError, TankerkoenigClient, TankerkoenigError
 
 from tankfinder.application import APP
 from tankfinder.stations import StationList
@@ -27,7 +27,8 @@ load_dotenv(BASE_DIR / ".env")
 DATA_SOURCE = os.getenv("DATENQUELLE", "csv").strip().lower()
 
 # Default location if no lat/lng is given and DATENQUELLE=api (Kempten)
-SOURCE = create_source(DATA_SOURCE, CSV_PATH)
+client = TankerkoenigClient.from_env() if DATA_SOURCE == "api" else None
+SOURCE = create_source(DATA_SOURCE, CSV_PATH, client)
 
 # Serve all files from frontend/ (CSS, JS, images, ...) directly under /,
 # e.g. frontend/css/style.css -> http://localhost:5000/css/style.css
