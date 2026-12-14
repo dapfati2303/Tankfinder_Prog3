@@ -1,8 +1,8 @@
 # Tankfinder
 
-> **Aktuelles Sprintziel (Sprint 3, 19.11.–02.12.2026):**
-> Die Karte zeigt echte Spritpreise von Tankerkönig rund um den Standort des Nutzers.
-> Das Request-Limit wird eingehalten, und Testdaten bleiben als Fallback nutzbar.
+> **Aktuelles Sprintziel (Sprint 4, 03.12.–16.12.2026):**
+> Der Nutzer bekommt eine Route zur gewählten Tankstelle. Die Datenquellen sind objektorientiert
+> gekapselt, und die Architektur ist im README dokumentiert.
 
 Tankfinder ist eine Web-App, die Autofahrern die günstigsten Tankstellen (Super E5, Super E10, Diesel)
 in ihrer Umgebung zeigt: auf einer Karte und als sortierte Liste, mit Filtern und später mit Route zur Tankstelle.
@@ -16,8 +16,9 @@ Projekt im Modul E 308 Programmieren 3, Hochschule Kempten, Wintersemester 2026/
 | Tankstellen auf Karte und in Tabelle anzeigen | ✅ Sprint 2 |
 | Filter: Spritsorte, Höchstpreis, nur geöffnete | ✅ Sprint 2 |
 | Sortierung nach Preis, günstigste zuerst | ✅ Sprint 2 |
-| Echte Preise von Tankerkönig rund um den Standort | 🔄 Sprint 3 |
-| Standort per Browser, Suchradius bis 25 km | 🔄 Sprint 3 |
+| Echte Preise von Tankerkönig rund um den Standort | ✅ Sprint 3 |
+| Standort per Browser, Suchradius bis 25 km | ✅ Sprint 3 |
+| Countdown und Slot Machine                 | ✅ Sprint 4 |
 | Route zur gewählten Tankstelle | ⏳ geplant |
 
 ## Technik und warum
