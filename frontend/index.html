@@ -22,7 +22,18 @@
         .error, .hint { font-weight: 600; }
         #license { color: #666; font-size: .8rem; margin-top: -.5rem; }
         #info { color: #666; font-size: .85rem; white-space: pre-line; }
-        #map { height: 500px; margin-bottom: 1rem; }
+        #map { height: 500px; flex: 1; min-width: 280px; }
+        .map-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+        #slot { width: 220px; padding: 1rem; border: 2px solid #176b35; border-radius: 12px;
+                background: #f4fbf6; text-align: center; align-self: flex-start; }
+        #slot[hidden] { display: none; }
+        #slot h3 { margin: 0 0 .5rem; font-size: 1rem; }
+        .reels { display: flex; justify-content: center; gap: .4rem; margin: .6rem 0; }
+        .reel { width: 52px; height: 52px; font-size: 2rem; line-height: 52px; background: #fff;
+                border: 1px solid #ccc; border-radius: 8px; }
+        .reel.spinning { animation: shake .1s infinite; }
+        @keyframes shake { 0% { transform: translateY(-2px); } 50% { transform: translateY(2px); } }
+        #slotMessage { min-height: 2.6em; font-size: .85rem; }
     </style>
 </head>
 <body>
@@ -59,7 +70,22 @@
 
     <p id="locationHint" class="hint"></p>
 
-    <div id="map"></div>
+    <div class="map-row">
+        <div id="map"></div>
+
+        <!-- Mini game while waiting for the Tankerkoenig request limit (no stakes, just for fun) -->
+        <aside id="slot" hidden>
+            <h3>⛽ Tank-Slot</h3>
+            <p id="slotCountdown"></p>
+            <div class="reels">
+                <div class="reel">⛽</div>
+                <div class="reel">🚗</div>
+                <div class="reel">💶</div>
+            </div>
+            <button type="button" id="spinButton">Drehen</button>
+            <p id="slotMessage">Kurz warten? Dreh solange am Tank-Slot!</p>
+        </aside>
+    </div>
     <p id="license">
         Spritpreise: <a href="https://creativecommons.tankerkoenig.de" target="_blank" rel="noopener">Tankerkönig</a>
         (Daten der MTS-K), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>
@@ -109,6 +135,84 @@
         fetch("/api/info")
             .then(response => response.json())
             .then(data => document.getElementById("info").textContent = data.status);
+
+        // Simple slot machine to bridge the waiting time (no stakes, no points)
+        class SlotMachine {
+            static SYMBOLS = ["⛽", "🚗", "💶", "🛢️", "🏁"];
+
+            constructor(reelElements, messageElement) {
+                this.reels = reelElements;
+                this.message = messageElement;
+                this.isSpinning = false;
+            }
+
+            randomSymbol() {
+                const symbols = SlotMachine.SYMBOLS;
+                return symbols[Math.floor(Math.random() * symbols.length)];
+            }
+
+            isWin(result) {
+                return result.every(symbol => symbol === result[0]);
+            }
+
+            spin() {
+                if (this.isSpinning) return;
+                this.isSpinning = true;
+                this.message.textContent = "Dreht …";
+                const result = this.reels.map(() => this.randomSymbol());
+
+                this.reels.forEach((reel, index) => {
+                    reel.classList.add("spinning");
+                    const flicker = setInterval(() => { reel.textContent = this.randomSymbol(); }, 80);
+                    // Reels stop one after another
+                    setTimeout(() => {
+                        clearInterval(flicker);
+                        reel.classList.remove("spinning");
+                        reel.textContent = result[index];
+                        if (index === this.reels.length - 1) this.finish(result);
+                    }, 600 + index * 400);
+                });
+            }
+
+            finish(result) {
+                this.isSpinning = false;
+                this.message.textContent = this.isWin(result)
+                    ? `Dreimal ${result[0]} – Glückwunsch, heute tankst du günstig!`
+                    : "Leider nicht – nochmal drehen?";
+            }
+        }
+
+        const slotPanel = document.getElementById("slot");
+        const slotCountdown = document.getElementById("slotCountdown");
+        const slotMachine = new SlotMachine(
+            [...document.querySelectorAll("#slot .reel")],
+            document.getElementById("slotMessage")
+        );
+        document.getElementById("spinButton").addEventListener("click", () => slotMachine.spin());
+
+        // Count down the request limit, show the slot machine and search again automatically
+        let countdownTimer = null;
+        function startCountdown(seconds) {
+            clearInterval(countdownTimer);
+            let left = seconds;
+            slotPanel.hidden = false;
+            const update = () => {
+                slotCountdown.textContent = `Neue Suche in ${left} s`;
+                resultText.className = "hint";
+                resultText.textContent = `Zu viele Anfragen an Tankerkönig – neue Suche in ${left} Sekunden …`;
+            };
+            update();
+            countdownTimer = setInterval(() => {
+                left -= 1;
+                if (left <= 0) {
+                    clearInterval(countdownTimer);
+                    slotPanel.hidden = true;
+                    loadStations();
+                    return;
+                }
+                update();
+            }, 1000);
+        }
 
         // Show an error and remove old results, so nothing outdated stays visible
         function showError(message) {
@@ -253,10 +357,17 @@
                 return;
             }
 
+            if (response.status === 429) {
+                document.getElementById("list").innerHTML = "";
+                markerLayer.clearLayers();
+                startCountdown(data && data.retry_after ? data.retry_after : 60);
+                return;
+            }
             if (!response.ok) {
                 showError(errorMessage(response.status, data));
                 return;
             }
+            slotPanel.hidden = true;
 
             const list = document.getElementById("list");
             list.innerHTML = "";
