@@ -9,6 +9,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 import app as app_module  # noqa: E402
+from tankfinder.sources import CsvSource, TankerkoenigSource  # noqa: E402
 from tankfinder.tankerkoenig import RateLimitError  # noqa: E402
 
 FIXTURE_PATH = ROOT_DIR / "tests" / "fixtures" / "tankerkoenig_kempten.json"
@@ -32,33 +33,30 @@ class FakeClient:
 class StationsApiTest(unittest.TestCase):
     def setUp(self):
         self.client = app_module.app.test_client()
-        self.old_source = app_module.DATA_SOURCE
-        self.old_client = app_module._client
+        self.old_source = app_module.SOURCE
 
     def tearDown(self):
-        app_module.DATA_SOURCE = self.old_source
-        app_module._client = self.old_client
+        app_module.SOURCE = self.old_source
 
     def get(self, query):
         response = self.client.get("/api/stations?" + query)
         return response.status_code, response.get_json()
 
     def test_csv_values_from_docs(self):
-        app_module.DATA_SOURCE = "csv"
+        app_module.SOURCE = CsvSource(app_module.CSV_PATH)
         self.assertEqual(self.get("")[1]["count"], 10)
         self.assertEqual(self.get("open_only=true")[1]["count"], 8)
         self.assertEqual(self.get("open_only=true&max_price=1.87")[1]["count"], 2)
 
     def test_csv_with_location(self):
-        app_module.DATA_SOURCE = "csv"
+        app_module.SOURCE = CsvSource(app_module.CSV_PATH)
         status, data = self.get("lat=47.7267&lng=10.3139&radius=25")
         self.assertEqual(status, 200)
         self.assertEqual(data["count"], 5)
 
     def test_api_uses_client_and_location(self):
-        app_module.DATA_SOURCE = "api"
         fake = FakeClient()
-        app_module._client = fake
+        app_module.SOURCE = TankerkoenigSource(fake)
         status, data = self.get("fuel=diesel&lat=47.7267&lng=10.3139&radius=10")
         self.assertEqual(status, 200)
         self.assertGreater(data["count"], 0)
@@ -68,22 +66,19 @@ class StationsApiTest(unittest.TestCase):
 
     def test_api_response_is_valid_json(self):
         """Missing prices must be null, not NaN (NaN breaks JSON in the browser)."""
-        app_module.DATA_SOURCE = "api"
-        app_module._client = FakeClient()
+        app_module.SOURCE = TankerkoenigSource(FakeClient())
         response = self.client.get("/api/stations?fuel=diesel&lat=47.7267&lng=10.3139")
         self.assertNotIn("NaN", response.get_data(as_text=True))
 
     def test_api_without_location_uses_default(self):
-        app_module.DATA_SOURCE = "api"
         fake = FakeClient()
-        app_module._client = fake
+        app_module.SOURCE = TankerkoenigSource(fake)
         status, _ = self.get("")
         self.assertEqual(status, 200)
-        self.assertEqual(fake.calls[0][:2], app_module.DEFAULT_LOCATION)
+        self.assertEqual(fake.calls[0][:2], TankerkoenigSource.DEFAULT_LOCATION)
 
     def test_api_rate_limit_returns_429(self):
-        app_module.DATA_SOURCE = "api"
-        app_module._client = FakeClient(raise_limit=True)
+        app_module.SOURCE = TankerkoenigSource(FakeClient(raise_limit=True))
         status, data = self.get("lat=47.7267&lng=10.3139")
         self.assertEqual(status, 429)
         self.assertEqual(data["retry_after"], 42)

@@ -10,10 +10,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
+from tankfinder.tankerkoenig import RateLimitError, TankerkoenigClient, TankerkoenigError
 
 from tankfinder.application import APP
 from tankfinder.stations import StationList
-from tankfinder.tankerkoenig import RateLimitError, TankerkoenigClient, TankerkoenigError
+from tankfinder.sources import create_source
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -26,10 +27,8 @@ load_dotenv(BASE_DIR / ".env")
 DATA_SOURCE = os.getenv("DATENQUELLE", "csv").strip().lower()
 
 # Default location if no lat/lng is given and DATENQUELLE=api (Kempten)
-DEFAULT_LOCATION = (47.7267, 10.3139)
-
-# One client for the whole app, so cache and request limit work across requests
-_client = None
+client = TankerkoenigClient.from_env() if DATA_SOURCE == "api" else None
+SOURCE = create_source(DATA_SOURCE, CSV_PATH, client)
 
 # Serve all files from frontend/ (CSS, JS, images, ...) directly under /,
 # e.g. frontend/css/style.css -> http://localhost:5000/css/style.css
@@ -53,25 +52,10 @@ def parse_bool(value):
     raise ValueError(value)
 
 
-def get_client():
-    """Create the Tankerkoenig client on first use and reuse it afterwards."""
-    global _client
-    if _client is None:
-        _client = TankerkoenigClient.from_env()
-    return _client
-
 
 def load_stations(latitude, longitude, radius_km):
-    """Load stations from the configured data source (DATENQUELLE in .env)."""
-    if DATA_SOURCE == "api":
-        if latitude is None:
-            latitude, longitude = DEFAULT_LOCATION
-        return StationList.from_api(get_client(), latitude, longitude, radius_km)
-
-    stations_list = StationList.from_csv(str(CSV_PATH))
-    if latitude is not None:
-        stations_list = stations_list.within_radius(latitude, longitude, radius_km)
-    return stations_list
+    """Load stations from the configured data source."""
+    return SOURCE.load(latitude, longitude, radius_km)
 
 
 # ---------------------------------------------------------------- Routes
