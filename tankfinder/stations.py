@@ -1,5 +1,7 @@
 import math
 import pandas as pd
+from dataclasses import asdict
+from tankfinder.station import Station
 
 
 class StationList:
@@ -100,6 +102,38 @@ class StationList:
         """Return all stations as a list of dictionaries."""
         return self.data.to_dict(orient="records")
 
+    @staticmethod
+    def _clean_float(val) -> float | None:
+        if val is None or pd.isna(val) or isinstance(val, bool):
+            return None
+        return float(val)
+
+    def stations(self) -> list[Station]:
+        """Return all stations as a list of Station dataclass instances."""
+        if self.data.empty:
+            return []
+
+        result: list[Station] = []
+        for row in self.data.to_dict(orient="records"):
+            result.append(
+                Station(
+                    id=str(row.get("id") or ""),
+                    name=str(row.get("name") or ""),
+                    brand=str(row.get("brand") or ""),
+                    street=str(row.get("street") or ""),
+                    city=str(row.get("city") or ""),
+                    lat=float(row.get("lat")) if row.get("lat") is not None and not pd.isna(row.get("lat")) else 0.0,
+                    lng=float(row.get("lng")) if row.get("lng") is not None and not pd.isna(row.get("lng")) else 0.0,
+                    e5=self._clean_float(row.get("e5")),
+                    e10=self._clean_float(row.get("e10")),
+                    diesel=self._clean_float(row.get("diesel")),
+                    is_open=bool(row.get("is_open", False)),
+                    dist=self._clean_float(row.get("dist")),
+                )
+            )
+        return result
+
+
     def filter_by_brand(self, brand: str) -> "StationList":
         """Filter stations by a specific brand name."""
         if self.data.empty or "brand" not in self.data.columns:
@@ -152,11 +186,7 @@ class StationList:
 
     def to_records(self) -> list[dict]:
         """Return stations as a list of dictionaries in API format."""
-        if self.data.empty:
-            return []
-        # Missing values (NaN) are not valid JSON -> convert them to None (null)
-        data = self.data.astype(object).where(self.data.notna(), None)
-        return data.to_dict(orient="records")
+        return [asdict(s) for s in self.stations()]
 
     def within_radius(
         self,
