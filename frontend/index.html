@@ -306,7 +306,13 @@
 
             const popup = document.createElement("span");
             popup.textContent = location.label;
-            L.marker([location.lat, location.lng]).bindPopup(popup).addTo(locationLayer);
+            L.circleMarker([location.lat, location.lng], {
+                radius: 8,
+                color: "#ffffff",
+                weight: 2,
+                fillColor: "#1976d2",
+                fillOpacity: 1
+            }).bindPopup(popup).addTo(locationLayer);
         }
 
         async function loadStations() {
@@ -383,10 +389,26 @@
             resultText.className = "";
             resultText.textContent = `${data.count} Tankstelle(n) gefunden`;
 
+            const availablePrices = data.stations
+                .map(station => station[data.fuel])
+                .filter(price => price !== null && price !== undefined);
+            const cheapestPrice = availablePrices.length > 0 ? Math.min(...availablePrices) : null;
+
             for (const station of data.stations) {
+                if (station[data.fuel] === null || station[data.fuel] === undefined) {
+                    continue;
+                }
+
                 const price = station[data.fuel].toFixed(3);
+                const isCheapest = station[data.fuel] === cheapestPrice;
 
                 const popup = document.createElement("div");
+                if (isCheapest) {
+                    const cheapestLabel = document.createElement("strong");
+                    cheapestLabel.textContent = "Günstigste Tankstelle";
+                    popup.appendChild(cheapestLabel);
+                    popup.appendChild(document.createElement("br"));
+                }
                 const name = document.createElement("strong");
                 name.textContent = station.name;
                 popup.appendChild(name);
@@ -394,7 +416,14 @@
                 popup.appendChild(document.createTextNode(`${station.street}, ${station.city}`));
                 popup.appendChild(document.createElement("br"));
                 popup.appendChild(document.createTextNode(`${price} € / Liter`));
-                L.marker([station.lat, station.lng]).bindPopup(popup).addTo(markerLayer);
+
+                L.circleMarker([station.lat, station.lng], {
+                    radius: isCheapest ? 10 : 7,
+                    color: "#ffffff",
+                    weight: 2,
+                    fillColor: isCheapest ? "#2e7d32" : "#ef6c00",
+                    fillOpacity: 1
+                }).bindPopup(popup).addTo(markerLayer);
 
                 const row = document.createElement("tr");
                 for (const value of [station.name, station.city, station.street,
