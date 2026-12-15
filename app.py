@@ -15,6 +15,7 @@ from tankfinder.tankerkoenig import RateLimitError, TankerkoenigClient, Tankerko
 from tankfinder.application import APP
 from tankfinder.stations import StationList
 from tankfinder.sources import create_source
+from tankfinder.routing import RouteClient, RoutingError
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -29,6 +30,8 @@ DATA_SOURCE = os.getenv("DATENQUELLE", "csv").strip().lower()
 # Default location if no lat/lng is given and DATENQUELLE=api (Kempten)
 client = TankerkoenigClient.from_env() if DATA_SOURCE == "api" else None
 SOURCE = create_source(DATA_SOURCE, CSV_PATH, client)
+# Routing service, replaceable in tests (like SOURCE, see #62)
+ROUTER = RouteClient()
 
 # Serve all files from frontend/ (CSS, JS, images, ...) directly under /,
 # e.g. frontend/css/style.css -> http://localhost:5000/css/style.css
@@ -51,6 +54,10 @@ def parse_bool(value):
         return False
     raise ValueError(value)
 
+
+def valid_coordinates(lat, lng):
+    """Return True if lat/lng lie in the valid range (-90..90, -180..180)."""
+    return -90 <= lat <= 90 and -180 <= lng <= 180
 
 
 def load_stations(latitude, longitude, radius_km):
@@ -143,6 +150,28 @@ def stations():
         "count": len(station_records),
         "stations": station_records,
     })
+
+
+@app.route("/api/route")
+def route_to_station():
+    """Return the driving route from a start point to a station (see docs/api.md)."""
+    names = ("from_lat", "from_lng", "to_lat", "to_lng")
+    values = [request.args.get(name, "").strip() for name in names]
+    if not all(values):
+        return error_response("from_lat, from_lng, to_lat und to_lng müssen angegeben werden")
+    try:
+        from_lat, from_lng, to_lat, to_lng = (float(value.replace(",", ".")) for value in values)
+    except ValueError:
+        return error_response("from_lat, from_lng, to_lat und to_lng müssen Zahlen sein")
+    if not (valid_coordinates(from_lat, from_lng) and valid_coordinates(to_lat, to_lng)):
+        return error_response("Koordinaten außerhalb des gültigen Bereichs")
+
+    try:
+        result = ROUTER.route(from_lat, from_lng, to_lat, to_lng)
+    except RoutingError as error:
+        return error_response(str(error), status=503)
+
+    return jsonify(result.to_dict())
 
 
 if __name__ == "__main__":
