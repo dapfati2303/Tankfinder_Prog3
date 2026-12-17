@@ -19,7 +19,8 @@ Projekt im Modul E 308 Programmieren 3, Hochschule Kempten, Wintersemester 2026/
 | Echte Preise von Tankerkönig rund um den Standort | ✅ Sprint 3 |
 | Standort per Browser, Suchradius bis 25 km | ✅ Sprint 3 |
 | Countdown und Slot Machine                 | ✅ Sprint 4 |
-| Route zur gewählten Tankstelle | ⏳ geplant |
+| Route zur gewählten Tankstelle | ✅ Sprint 4 |
+| Standort und günstigste Tankstelle hervorgehoben | ✅ Sprint 4 |
 
 ## Technik und warum
 
@@ -77,8 +78,135 @@ spikes/                 Experimente aus Sprint 1
 
 ## Architektur
 
-Folgt in Sprint 4: Klassendiagramm, welche OOP-Konzepte wo eingesetzt werden und wo bewusst nicht.
+## Architektur
 
+Die App ist in drei Schichten aufgeteilt. Die Oberfläche kennt nur die JSON-Schnittstelle, Flask kennt nur die Datenquelle, und nur die Datenquellen wissen, woher die Daten kommen.
+
+```
+Browser (frontend/index.html, Leaflet)
+        │  fetch /api/stations, /api/route
+        ▼
+Flask (app.py) ── Routen prüfen Parameter und geben JSON zurück
+        │  SOURCE.load(...)          ROUTER.route(...)
+        ▼                              ▼
+StationSource ──► StationList ──► Station     RouteClient ──► Route
+ (CSV / Tankerkönig)                            (OSRM)
+```
+
+### Klassendiagramm
+
+```mermaid
+classDiagram
+    direction LR
+
+    class StationSource {
+        <<abstract>>
+        +load(lat, lng, radius_km) StationList
+    }
+    class CsvSource {
+        +csv_path
+        +load(lat, lng, radius_km) StationList
+    }
+    class TankerkoenigSource {
+        +DEFAULT_LOCATION
+        +client
+        +load(lat, lng, radius_km) StationList
+    }
+    StationSource <|-- CsvSource
+    StationSource <|-- TankerkoenigSource
+    TankerkoenigSource o-- TankerkoenigClient : nutzt
+
+    class TankerkoenigClient {
+        +MIN_INTERVAL_S
+        +CACHE_TTL_S
+        +from_env()$ TankerkoenigClient
+        +search(lat, lng, radius_km) list
+    }
+    class TankerkoenigError
+    class RateLimitError {
+        +retry_after
+    }
+    Exception <|-- TankerkoenigError
+    TankerkoenigError <|-- RateLimitError
+
+    class StationList {
+        -data : DataFrame
+        +from_csv(path)$ StationList
+        +from_api(client, lat, lng, radius_km)$ StationList
+        +open_only() StationList
+        +below_price(fuel, limit) StationList
+        +sorted_by_price(fuel) StationList
+        +within_radius(lat, lng, radius_km) StationList
+        +cheapest(fuel)
+        +mean_price(fuel)
+        +stations() list~Station~
+        +to_records() list
+    }
+    class Station {
+        <<dataclass>>
+        +id, name, brand, street, city
+        +lat, lng, e5, e10, diesel
+        +is_open, dist
+        +address : str
+        +price(fuel) float
+    }
+    StationSource ..> StationList : liefert
+    StationList ..> Station : erzeugt
+
+    class RouteClient {
+        +BASE_URL
+        +route(from_lat, from_lng, to_lat, to_lng) Route
+    }
+    class Route {
+        <<dataclass, frozen>>
+        +distance_m, duration_s, geometry
+        +distance_km : float
+        +duration_min : float
+        +to_dict() dict
+    }
+    class RoutingError
+    Exception <|-- RoutingError
+    RouteClient ..> Route : liefert
+
+    class Application {
+        <<dataclass>>
+        +name, version, description
+        +developers, maintainer, tags
+        +status() str
+    }
+```
+
+### Welche OOP-Konzepte wo
+
+| Konzept | Wo | Warum |
+|---|---|---|
+| **Kapselung** | `TankerkoenigClient`, `RouteClient`, `StationList` | API-Key, Cache, Request-Limit, HTTP-Details und pandas bleiben innen; außen gibt es nur `search()`, `route()` und die Filtermethoden. |
+| **Abstraktion** | `StationSource` (ABC mit `@abstractmethod load`) | legt fest, *was* jede Datenquelle können muss, nicht *wie*. |
+| **Vererbung** | `CsvSource`/`TankerkoenigSource` erben von `StationSource`; `RateLimitError` → `TankerkoenigError` → `Exception`; `RoutingError` → `Exception` | gemeinsame Schnittstelle bzw. eigene, gezielt abfangbare Fehler. |
+| **Polymorphismus** | `SOURCE.load(...)` in `app.py` | Flask ruft immer `load()` auf, egal ob CSV oder Tankerkönig dahintersteckt. |
+| **Komposition** | `TankerkoenigSource` *hat einen* `TankerkoenigClient`; `StationList` *hat einen* DataFrame; `app.py` *hat* `SOURCE` und `ROUTER` | Objekte werden zusammengesteckt statt vererbt. |
+| **Dataclass** | `Station`, `Route` (`frozen=True`), `Application` | reine Datenobjekte, `__init__`, `__repr__`, `__eq__` werden erzeugt; fachliche Daten sind Klassen statt loser dicts. |
+| **Property** | `Station.address`, `Route.distance_km`, `Route.duration_min` | berechnete Werte, die wie Attribute gelesen werden. |
+| **Klassenmethoden** | `StationList.from_csv()`, `from_api()`, `TankerkoenigClient.from_env()` | alternative Konstruktoren. |
+| **Duck Typing / Test-Doubles** | `FakeClient` in den Tests, `unittest.mock` | Tests ohne echte API, weil nur die Methode `search()` bzw. `route()` gebraucht wird. |
+
+### SOLID und Entwurfsmuster
+
+- **S**: Datenquellen (`sources.py`), Datenhaltung (`StationList`), Routing (`routing.py`) und Web-Schicht (`app.py`) sind getrennt.
+- **O**: Eine neue Datenquelle braucht nur eine neue Unterklasse von `StationSource` und einen Eintrag im Dictionary von `create_source()`, kein weiteres `if/elif`.
+- **L**: Beide Quellen haben dieselbe Signatur `load(lat, lng, radius_km)` und liefern eine `StationList`.
+- **D**: `app.py` bekommt Datenquelle und Routing-Client einmal beim Start (`SOURCE`, `ROUTER`); in Tests werden sie durch Fakes ersetzt.
+- **Factory**: `create_source()` wählt die Quelle über ein Dictionary.
+- **Adapter**: `TankerkoenigSource` passt die Tankerkönig-API an unsere `StationSource`-Schnittstelle an.
+- Geprüft, nicht nötig: **Strategy** – es gibt nur eine Sortierung (nach Preis).
+
+Bekannte Baustelle: Die Umwandlung der Tankerkönig-Felder (`isOpen`, `place`, `houseNumber`) steckt noch in `StationList.from_api()` und soll in Sprint 5 in den Adapter `TankerkoenigSource` umziehen.
+
+### Wo bewusst keine Klasse
+
+- **Flask-Routen** (`index`, `info`, `stations`, `route_to_station`) sind Funktionen, weil Flask Routen so vorsieht; eine Klasse brächte keinen Mehrwert.
+- **Hilfsfunktionen** wie `parse_bool()`, `error_response()` und `valid_coordinates()` haben keinen eigenen Zustand.
+- **Frontend**: Das JavaScript in `index.html` ist größtenteils funktional aufgebaut; nur der Tank-Slot ist eine Klasse (`SlotMachine`), weil er Zustand (läuft gerade / Walzen) hat.
 ## Team
 
 | Name | GitHub |
