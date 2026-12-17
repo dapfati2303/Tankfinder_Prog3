@@ -1,16 +1,21 @@
-"""Projekt INformation zum Tankstellenfinder"""
+"""Project information for Tankfinder."""
+
+from dataclasses import dataclass, field
 
 
+@dataclass
 class Application:
-    def __init__(self, name, version, description, developers, maintainer, tags):
-        self.name = name
-        self.version = version
-        self.description = description
-        self.developers = ["Paul Thurner", "Adrian Pfatischer", "Julian Fischer", "Raphael Goester"]
-        self.maintainer = "Paul Thurner"
-        self.tags = ["tankstellen", "spritpreise", "flask", "leaflet", "pandas", "tankerkoenig", "openstreetmap"]
+    """Name, version and team of the app – a pure data class with one method."""
 
-    def status(self):
+    name: str
+    version: str
+    description: str
+    developers: list[str] = field(default_factory=list)
+    maintainer: str = ""
+    tags: list[str] = field(default_factory=list)
+
+    def status(self) -> str:
+        """Return a readable status text for /api/info."""
         return (f"{self.name} {self.version}: {self.description}\n"
                 f"Team: {', '.join(self.developers)} "
                 f"(Maintainer: {self.maintainer})\n"
