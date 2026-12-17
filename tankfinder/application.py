@@ -24,7 +24,7 @@ class Application:
 
 APP = Application(
     name="Tankfinder",
-    version="0.3.0",
+    version="0.4.0",
     description="Günstigste Tankstellen im Umkreis finden und Route anzeigen",
     developers=["Paul Thurner", "Adrian Pfatischer", "Julian Fischer", "Raphael Goester"],
     maintainer="Paul Thurner",
