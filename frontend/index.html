@@ -117,6 +117,7 @@
 
         // Location from "Mein Standort" (null = not used)
         let browserLocation = null;
+        let routeStartLocation = null;
 
         radiusSlider.addEventListener("input", () => {
             radiusDisplay.textContent = `${radiusSlider.value} km`;
@@ -131,6 +132,7 @@
 
         const markerLayer = L.layerGroup().addTo(map);
         const locationLayer = L.layerGroup().addTo(map);
+        const routeLayer = L.layerGroup().addTo(map);
 
         fetch("/api/info")
             .then(response => response.json())
@@ -304,6 +306,8 @@
             }).addTo(locationLayer);
             map.fitBounds(circle.getBounds());
 
+            routeStartLocation = location;
+
             const popup = document.createElement("span");
             popup.textContent = location.label;
             L.circleMarker([location.lat, location.lng], {
@@ -315,7 +319,55 @@
             }).bindPopup(popup).addTo(locationLayer);
         }
 
+        async function routeToStation(station) {
+            if (!routeStartLocation) {
+                locationHint.className = "hint";
+                locationHint.textContent = "Bitte zuerst Standort wählen";
+                return;
+            }
+
+            routeLayer.clearLayers();
+            locationHint.className = "hint";
+            locationHint.textContent = "Route wird berechnet …";
+
+            const params = new URLSearchParams({
+                from_lat: routeStartLocation.lat,
+                from_lng: routeStartLocation.lng,
+                to_lat: station.lat,
+                to_lng: station.lng
+            });
+
+            let response;
+            let data = null;
+            try {
+                response = await fetch("/api/route?" + params);
+                data = await response.json();
+            } catch (error) {
+                locationHint.className = "error";
+                locationHint.textContent = "Route konnte nicht berechnet werden.";
+                return;
+            }
+
+            if (!response.ok) {
+                locationHint.className = "error";
+                locationHint.textContent = data.error || "Route konnte nicht berechnet werden.";
+                return;
+            }
+
+            const routeLine = L.polyline(data.geometry, {
+                color: "#1976d2",
+                weight: 5,
+                opacity: 0.85
+            }).addTo(routeLayer);
+
+            locationHint.className = "";
+            locationHint.textContent = `Route: ${data.distance_km} km · ${data.duration_min} Min.`;
+            map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
+        }
+
         async function loadStations() {
+            routeLayer.clearLayers();
+            routeStartLocation = null;
             const place = placeInput.value.trim();
             let location = null;
 
@@ -416,6 +468,13 @@
                 popup.appendChild(document.createTextNode(`${station.street}, ${station.city}`));
                 popup.appendChild(document.createElement("br"));
                 popup.appendChild(document.createTextNode(`${price} € / Liter`));
+                popup.appendChild(document.createElement("br"));
+
+                const routeButton = document.createElement("button");
+                routeButton.type = "button";
+                routeButton.textContent = "Route hierher";
+                routeButton.addEventListener("click", () => routeToStation(station));
+                popup.appendChild(routeButton);
 
                 L.circleMarker([station.lat, station.lng], {
                     radius: isCheapest ? 10 : 7,
